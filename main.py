@@ -21,8 +21,8 @@ import logging
 import argparse
 import yaml
 
-import torch.distributed as dist
-from torch.nn.parallel import DistributedDataParallel as DDP
+import torch.distributed as dist # PyTorch分布式训练
+from torch.nn.parallel import DistributedDataParallel as DDP # 分布式数据并行模块
 
 from utils.base import seed_everything, load_state
 
@@ -78,16 +78,16 @@ def get_args_parser():
                         help="learning rate")
     parser.add_argument('--mask_prob',
                         default=0.45,
-                        help="mask probability")
+                        help="mask probability")  # 掩码（masking）操作的概率
     parser.add_argument('--smiles_augment', action='store_true',
                         default=False,
                         help="augment smiles or not")
     parser.add_argument('--spectra_augment', action='store_true',
                         default=False,
-                        help="augment spectra or not")                        
+                        help="augment spectra or not") # 是否对SMILES字符串或光谱数据进行数据增强                      
     parser.add_argument('--frozen_encoder', action='store_true',
                         default=False,
-                        help="frozen encoders or not")
+                        help="frozen encoders or not") # 是否冻结编码器权重
     parser.add_argument('--use_yield', action='store_true',
                         default=False,
                         help="introducing yield of product")
@@ -95,14 +95,19 @@ def get_args_parser():
                         default=False,
                         help="introducing residue for tokenization")
     
+    # 实现bf16
+    parser.add_argument('--use_bf16', action='store_true', help='Enable BF16 training')
+    
     args = parser.parse_args()
     return args
 
 
 def init_logs(local_rank):
 
+    # 根据数据集、任务和模型名称创建日志文件目录
     os.makedirs(f'logs/{args.ds}/{args.task}/{args.model}', exist_ok=True)
 
+    # 在DDP模式下，只有 local_rank 为0的进程会创建和写入日志文件，以避免多个进程同时写入导致文件损坏或内容混乱
     if local_rank == 0:
         logging.basicConfig(
             filename=f'logs/{args.ds}/{args.task}/{args.model}/{ts}-{random_id}.log',
@@ -137,6 +142,7 @@ def init_model(local_rank):
     params = defaults.copy()
     params.update(task_config)
 
+     # 命令行参数覆盖配置
     if args.batch_size:
         params['batch_size'] = int(args.batch_size)
     if args.epoch:
@@ -149,14 +155,16 @@ def init_model(local_rank):
     else:
         spectral_channel = 1
     
+    # 构建模型
     model = models.build_model(args.model, spectral_channel=spectral_channel, mask_prob=float(args.mask_prob), phase=phase)
         
+    # 非DDP的CUDA模型移动到指定设备
     if 'cuda' in args.device and not args.ddp:
         model = model.to(device)
         
     base_model_path = args.base_model_path
     if base_model_path:
-        ckpt = torch.load(base_model_path, map_location='cpu', weights_only=True)
+        ckpt = torch.load(base_model_path, map_location='cpu', weights_only=True) # 加载预训练权重
         ckpt = {k.replace('module.', ''): v for k, v in ckpt.items()}
         model.load_state_dict(ckpt, strict=False)
     
@@ -222,7 +230,8 @@ if __name__ == "__main__":
                             tokenizer_path=tokenizer_path, data_dir='./datasets/vibench',
                             model_save_path=model_save_path, device=device, ddp=args.ddp, rank=local_rank, config=params,
                             phase=phase, smiles_augment=args.smiles_augment, spectra_augment=args.spectra_augment, 
-                            use_yield=args.use_yield, use_residue=args.use_residue)
+                            use_yield=args.use_yield, use_residue=args.use_residue,
+                            use_bf16=args.use_bf16) #把use_bf16送进trainers.launch_training
         
         elif args.test:
             raise 'use notebook for evaluation'

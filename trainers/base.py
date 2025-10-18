@@ -10,12 +10,14 @@ from utils.base import AverageMeter, EarlyStop, BaseEngine
 from utils.dataloader import lmdbDataset, Dataloader
 from utils.collators import BaseCollator
 
+# 导入 autocast 和 GradScaler
+from torch.amp import autocast, GradScaler
 
 class BaseTrainer:
     def __init__(self,
                  model, model_save_path=None, device='cpu', ddp=False, rank=-1, config=None,
                  lmdb_path=None, tokenizer_path=None, task=None, data_dir=None,
-                 smiles_augment=False, spectra_augment=False, use_residue=False, **kwargs):
+                 smiles_augment=False, spectra_augment=False, use_residue=False, use_bf16=False, **kwargs):
         
         self.model = model
         self.model_save_path = model_save_path
@@ -31,6 +33,7 @@ class BaseTrainer:
         self.smiles_augment = smiles_augment
         self.spectra_augment = spectra_augment
         self.use_residue = use_residue
+        self.use_bf16 = use_bf16
         
     def init_dataset(self, Collator=None):
         if Collator is not None:
@@ -72,7 +75,7 @@ class BaseTrainer:
         self.es = EarlyStop(patience=self.config['patience'], mode='max')
 
         self.engine = Engine(train_loader=self.train_loader, eval_loader=self.eval_loader, optimizer=optimizer, 
-                             scheduler=scheduler, model=self.model, device=self.device, device_rank=self.rank, ddp=self.ddp, **kwargs)
+                             scheduler=scheduler, model=self.model, device=self.device, device_rank=self.rank, ddp=self.ddp, use_bf16=self.use_bf16, **kwargs)
         
     def train(self):
         '''
@@ -83,7 +86,7 @@ class BaseTrainer:
 
 def train_model(Trainer, Engine, Collator=None,
                 model=None, lmdb_path=None, tokenizer_path=None, task=None, data_dir=None,
-                model_save_path=None, device='cpu', ddp=False, rank=-1, config=None, **kwargs):
+                model_save_path=None, device='cpu', ddp=False, rank=-1, config=None, use_bf16=False, **kwargs):
     
     trainer = Trainer(
         model=model,
@@ -96,6 +99,7 @@ def train_model(Trainer, Engine, Collator=None,
         tokenizer_path=tokenizer_path,
         task=task,
         data_dir=data_dir,
+        use_bf16=use_bf16,
         **kwargs,
     )
     trainer.init_dataset(Collator=Collator)

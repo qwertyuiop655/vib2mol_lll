@@ -11,6 +11,7 @@ from utils.base import BaseEngine, AverageMeter, compute_recall
 from utils.collators import BaseCollator
 from utils.dataloader import Dataloader
 
+from torch.cuda.amp import autocast, GradScaler
 
 '''===================== RXN collator ================='''
 class RXNCollator(BaseCollator):
@@ -73,7 +74,9 @@ class Engine(BaseEngine):
             data = self._put_on_device(data)
 
             if self.phase == 1:
-                output = self.model(data, return_proj_output=True)
+                # output = self.model(data, return_proj_output=True)
+                with autocast():
+                    output = self.model(data, return_proj_output=True)
                 eval_losses_cl.update(output['cl_loss'].item(), batch['batch_size'])
                 eval_losses.update(output['loss'].item(), batch['batch_size'])
                 eval_losses_match.update(output['matching_loss'].item(), batch['batch_size'])
@@ -89,17 +92,25 @@ class Engine(BaseEngine):
                     f'Epoch{epoch:4d}, valid loss:{eval_losses.avg:6f}, valid acc:{eval_acc.avg:6f}')
                 
             elif self.phase == 2:
-                output = self.model(data, return_proj_output=False)
+                # output = self.model(data, return_proj_output=False)
+                with autocast():
+                    output = self.model(data, return_proj_output=False)
                 eval_losses_mlm.update(output['mlm_loss'].item(), batch['batch_size'])
                 eval_losses_lm.update(output['lm_loss'].item(), batch['batch_size'])
                 eval_losses.update(output['loss'].item(), batch['batch_size'])
                 
                 if epoch % 5 == 0:
                     if self.ddp:
-                        output = self.model.module.infer_lm(data, max_len=data['smiles']['input_ids'].size(-1),
-                                            return_metrics=True, target_ids=data['smiles']['input_ids'])
+                        # output = self.model.module.infer_lm(data, max_len=data['smiles']['input_ids'].size(-1),
+                                            # return_metrics=True, target_ids=data['smiles']['input_ids'])
+                        with autocast():
+                            output = self.model.module.infer_lm(data, max_len=data['smiles']['input_ids'].size(-1),
+                                                return_metrics=True, target_ids=data['smiles']['input_ids'])
                     else:
-                        output = self.model.infer_lm(data, max_len=data['smiles']['input_ids'].size(-1),
+                        # output = self.model.infer_lm(data, max_len=data['smiles']['input_ids'].size(-1),
+                        #                     return_metrics=True, target_ids=data['smiles']['input_ids'])
+                        with autocast():
+                            output = self.model.infer_lm(data, max_len=data['smiles']['input_ids'].size(-1),
                                             return_metrics=True, target_ids=data['smiles']['input_ids'])
                     acc = output['metrics'].cpu().numpy()
                     eval_acc.update(acc, batch['batch_size'])

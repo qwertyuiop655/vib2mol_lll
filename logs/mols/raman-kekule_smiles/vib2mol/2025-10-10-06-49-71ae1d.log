@@ -1,0 +1,2 @@
+INFO:{'model': 'vib2mol', 'launch': 'matching', 'ds': 'mols', 'task': 'raman-kekule_smiles', 'train': True, 'debug': 1, 'device': 'cuda:0', 'seed': 624, 'batch_size': '128', 'mask_prob': 0.45}
+INFO:{'epoch': 1000, 'patience': 1000, 'lr': '1e-4', 'lr_sched': 'cosine', 'min_lr': '1e-6', 'warmup_lr': '1e-6', 'warmup_epochs': 0, 'batch_size': 128}

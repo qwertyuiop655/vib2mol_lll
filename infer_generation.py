@@ -15,6 +15,7 @@ from models import build_model
 from utils.base import seed_everything 
 
 from rdkit import RDLogger
+from torch.amp import autocast # 导入 autocast
 RDLogger.DisableLog('rdApp.*')
 
 import numpy as np
@@ -48,6 +49,7 @@ def get_args_parser() -> argparse.ArgumentParser:
                         help="Number of top-k results to consider for re-ranking.")
     parser.add_argument('--rank_model_path', type=str, 
                         help="Path to the checkpoint for the re-ranking model.")
+    parser.add_argument('--use_bf16', action='store_true', help='Enable BF16 inference') # 添加use_bf16
     args = parser.parse_args()
     return args
 
@@ -165,6 +167,7 @@ def molecular_generation(
     device: torch.device,
     beam_size: int,
     use_formula: bool,
+    use_bf16: bool,
 ):
     """
     Performs molecular generation from spectral data and evaluates the accuracy.
@@ -177,6 +180,14 @@ def molecular_generation(
         beam_size: The beam size for beam search during generation.
         use_formula: Whether to use formula information.
     """
+    precision_str = "BF16" if use_bf16 else "FP32"
+    # 检查设备类型
+    device_type = 'cuda' if torch.cuda.is_available() and 'cuda' in str(device) else 'cpu'
+
+    # 检查 BF16 是否支持（仅 CUDA 支持）
+    if use_bf16 and device_type == 'cuda' and not torch.cuda.is_bf16_supported():
+        print("Warning: BF16 is not supported on this GPU. Falling back to FP32.")
+        use_bf16 = False
     print(f"Starting molecular generation for {ds} with spectral types: {', '.join(spectral_types)}")
 
     db_path = f'datasets/vibench/{ds}/{ds}_test.lmdb'
@@ -189,7 +200,14 @@ def molecular_generation(
     all_smiles = test_df['kekule_smiles'].to_list()
     max_len = max(len(s) for s in all_smiles) + 2
     
-    test_dataset = TestDataset(test_df['raman'].to_list(), test_df['ir'].to_list(), test_df['formula'].to_list(), test_df['kekule_smiles'].to_list())
+    # 安全读取 formula：如果列不存在且 use_formula=False，则用空字符串
+    if 'formula' in test_df.columns:
+        formula_data = test_df['formula'].to_list()
+    elif use_formula:
+        raise ValueError("use_formula=True but 'formula' column is missing in the test data.")
+    else:
+        formula_data = [""] * len(test_df)  # 不使用 formula，传空字符串
+    test_dataset = TestDataset(test_df['raman'].to_list(), test_df['ir'].to_list(), formula_data, test_df['kekule_smiles'].to_list())
     test_collator = TestCollator(device)
     test_loader = torch.utils.data.DataLoader(test_dataset, batch_size=64, collate_fn=test_collator)
 
@@ -207,7 +225,9 @@ def molecular_generation(
             if not use_formula:
                 input_data.pop('formula')
 
-            pred_smiles_ids = model.infer_lm(input_data, max_len=max_len)['pred_ids']
+            # pred_smiles_ids = model.infer_lm(input_data, max_len=max_len)['pred_ids']
+            with autocast(device_type=device_type, dtype=torch.bfloat16, enabled=use_bf16): # Apply autocast
+                pred_smiles_ids = model.infer_lm(input_data, max_len=max_len)['pred_ids']
             
             tokenizer = test_collator.smiles_tokenizer 
             decoded_smiles = tokenizer.batch_decode(pred_smiles_ids, skip_special_tokens=False)
@@ -232,7 +252,9 @@ def molecular_generation(
             if not use_formula:
                 input_data.pop('formula')
 
-            pred_smiles_ids_list = model.beam_infer_lm(input_data, max_len=max_len, beam_size=beam_size, temperature=3.5)['pred_ids']
+            # pred_smiles_ids_list = model.beam_infer_lm(input_data, max_len=max_len, beam_size=beam_size, temperature=3.5)['pred_ids']
+            with autocast(device_type=device_type, dtype=torch.bfloat16, enabled=use_bf16): # Apply autocast
+                pred_smiles_ids_list = model.beam_infer_lm(input_data, max_len=max_len, beam_size=beam_size, temperature=3.5)['pred_ids']
 
             batch_pred_smiles_for_topk = []
             for query_beam_ids in pred_smiles_ids_list:
@@ -298,6 +320,7 @@ def rerank(
     spectral_types: list[str],
     device: torch.device,
     use_formula: bool,
+    use_bf16: bool,
 ):
     """
     Reranks predicted SMILES based on a matching model and evaluates the accuracy.
@@ -311,6 +334,7 @@ def rerank(
         device: The PyTorch device to run inference on.
         use_formula: Whether to use formula information.
     """
+    precision_str = "BF16" if use_bf16 else "FP32"
     print(f"Starting re-ranking with top-k: {topk}")
 
     pred_smiles_unique_and_canonical = []
@@ -358,7 +382,9 @@ def rerank(
             if not use_formula:
                 input_data.pop('formula')
             
-            tmp_scores = model.matching(input_data)
+            # tmp_scores = model.matching(input_data)
+            with autocast(device_type, dtype=torch.bfloat16, enabled=use_bf16): # Apply autocast
+                tmp_scores = model.matching(input_data)
             matching_scores.append(tmp_scores)
         
     matching_scores = torch.cat(matching_scores)
@@ -395,7 +421,19 @@ if __name__ == "__main__":
     spectral_types = args.spectral_types.split('-')
     spectral_channel = len(spectral_types)
     use_formula = args.use_formula
-
+    use_bf16 = args.use_bf16
+    # print("BF16",use_bf16)
+    if use_bf16:
+        if device.type != 'cuda':
+            print("Warning: BF16 is only supported on CUDA devices. Falling back to FP32.")
+            use_bf16 = False
+        elif not torch.cuda.is_bf16_supported():
+            print("Warning: Your GPU does not support BF16. Falling back to FP32.")
+            use_bf16 = False
+    print("="*50)
+    print(f" Mode: {'BF16' if use_bf16 else 'FP32'}")
+    
+    
     model = None # Initialize model to None
     try:
         model = build_model(args.model, spectral_channel=spectral_channel).to(device)
@@ -415,6 +453,7 @@ if __name__ == "__main__":
         device=device,
         beam_size=args.beam_size,
         use_formula=use_formula,
+        use_bf16=use_bf16, # Pass BF16 flag
     )
 
     if args.rerank:

@@ -15,6 +15,7 @@ from utils.base import seed_everything
 from rdkit import Chem
 from rdkit.Chem import rdMolDescriptors
 from rdkit import RDLogger
+from torch.amp import autocast # 导入 autocast
 RDLogger.DisableLog('rdApp.*')
 
 def get_args_parser() -> argparse.ArgumentParser:
@@ -45,6 +46,7 @@ def get_args_parser() -> argparse.ArgumentParser:
                         help="introduce formula or not.")
     parser.add_argument('--rank_model_path', type=str, default=None,
                         help="Path to the checkpoint for the re-ranking model.")
+    parser.add_argument('--use_bf16', action='store_true', help='Enable BF16 inference') # 添加use_bf16
     args = parser.parse_args()
     return args
 
@@ -145,7 +147,7 @@ def reject_sample(pred_smiles, tgt_smiles):
             continue
     return output_smiles
 
-def retrieval(model, ds='qm9s', spectral_types=['raman'], device='cuda'):
+def retrieval(model, ds='qm9s', spectral_types=['raman'], device='cuda', topk_args=None, rerank_enabled=False, use_bf16=False):
 
     dataloader = Dataloader(lmdb_path = ds,
                             data_dir = 'datasets/vibench',
@@ -158,6 +160,14 @@ def retrieval(model, ds='qm9s', spectral_types=['raman'], device='cuda'):
     model.eval()
     all_smiles_embeddings = []
     all_spectra_embeddings = []
+    
+    # 检查设备类型
+    device_type = 'cuda' if torch.cuda.is_available() and 'cuda' in str(device) else 'cpu'
+
+    # 检查 BF16 是否支持（仅 CUDA 支持）
+    if use_bf16 and device_type == 'cuda' and not torch.cuda.is_bf16_supported():
+        print("Warning: BF16 is not supported on this GPU. Falling back to FP32.")
+        use_bf16 = False
 
     print(f"Performing retrieval on dataset: {ds} with spectral types: {spectral_types}")
     bar = tqdm(test_loader, desc="Retrieving embeddings")
@@ -166,8 +176,13 @@ def retrieval(model, ds='qm9s', spectral_types=['raman'], device='cuda'):
             data = batch['data']
             data = put_on_device(data, device)
 
-            spectra_output = model.get_spectral_embeddings(data)
-            molecular_output = model.get_molecular_embeddings(data, use_cls_token=True)
+            # 使用 autocast 进行推理
+            with autocast(device_type=device_type, dtype=torch.bfloat16, enabled=use_bf16):
+                spectra_output = model.get_spectral_embeddings(data)
+                molecular_output = model.get_molecular_embeddings(data, use_cls_token=True)
+
+            # spectra_output = model.get_spectral_embeddings(data)
+            # molecular_output = model.get_molecular_embeddings(data, use_cls_token=True)
 
             all_spectra_embeddings.append(spectra_output['proj_output'].detach().cpu())
             all_smiles_embeddings.append(molecular_output['proj_output'].detach().cpu())
@@ -195,8 +210,11 @@ def retrieval(model, ds='qm9s', spectral_types=['raman'], device='cuda'):
     return similarity_matrix, initial_topk_indices
 
 
-def rerank(model, similarity_matrix, topk=3, ds='qm9s', spectral_types=['raman'], device='cuda', use_formula=False):
+def rerank(model, similarity_matrix, topk=3, ds='qm9s', spectral_types=['raman'], device='cuda', use_formula=False, use_bf16=False):
 
+    device_type = 'cuda' if 'cuda' in str(device) else 'cpu'
+    precision_str = "BF16" if use_bf16 else "FP32"
+    
     print(f"Performing re-ranking with top-{topk}")
 
     # Get top-k indices from the initial similarity matrix
@@ -256,8 +274,16 @@ def rerank(model, similarity_matrix, topk=3, ds='qm9s', spectral_types=['raman']
         for batch in test_bar:
             data = batch['data']
             data = put_on_device(data, device)
-            tmp_scores = model.matching(data)
-            matching_scores_list.append(tmp_scores.cpu()) # Move to CPU immediately
+            
+            # 使用 autocast 进行推理
+            with autocast(device_type=device_type, dtype=torch.bfloat16, enabled=use_bf16):
+                tmp_scores = model.matching(data)
+
+            # tmp_scores = model.matching(data)
+            
+            # 转换为 FP32 并移至 CPU
+            matching_scores_list.append(tmp_scores.detach().to(torch.float32).cpu())
+            # matching_scores_list.append(tmp_scores.cpu()) # Move to CPU immediately
 
     matching_scores = torch.cat(matching_scores_list, dim=0)
     matching_scores = torch.softmax(matching_scores, dim=1) # Apply softmax to get probabilities
@@ -285,10 +311,20 @@ if __name__ == "__main__":
 
     seed_everything(624)
     args = get_args_parser()
-
     device = args.device
     use_formula = args.use_formula
-
+    use_bf16 = args.use_bf16
+    
+    if use_bf16:
+        if 'cuda' not in device:
+            print("Warning: BF16 is only supported on CUDA devices. Falling back to FP32.")
+            use_bf16 = False
+        elif not torch.cuda.is_bf16_supported():
+            print("Warning: Your GPU does not support BF16. Falling back to FP32.")
+            use_bf16 = False
+    print("="*50)
+    print(f" Mode: {'BF16' if use_bf16 else 'FP32'}")
+    
     spectral_types = args.spectral_types.split('-')
     spectral_channel = len(spectral_types)
     model = build_model(args.model, spectral_channel=spectral_channel).to(device)
@@ -296,7 +332,7 @@ if __name__ == "__main__":
     ckpt = {k.replace('module.', ''): v for k, v in ckpt.items()}
     model.load_state_dict(ckpt, strict=False)
 
-    similarity_matrix, initial_topk_indices = retrieval(model, ds=args.ds, spectral_types=spectral_types, device=device)
+    similarity_matrix, initial_topk_indices = retrieval(model, ds=args.ds, spectral_types=spectral_types, device=device, use_bf16=use_bf16)
 
     if args.rerank:
         # Check if args.topk is provided for reranking, otherwise use a default

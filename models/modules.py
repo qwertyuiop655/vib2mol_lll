@@ -159,7 +159,8 @@ def attention(query, key, value, mask=None, dropout=None):
     if mask is not None:
         if mask.dim() == scores.dim() - 1:
             mask = mask.unsqueeze(1)
-        scores = scores.masked_fill(mask == 0, -1e9)
+        mask_value = torch.finfo(scores.dtype).min
+        scores = scores.masked_fill(mask == 0, mask_value)
     p_attn = F.softmax(scores, dim=-1)
     if dropout is not None:
         p_attn = dropout(p_attn)

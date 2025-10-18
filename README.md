@@ -38,10 +38,23 @@ python main.py \
 --ds mols \
 --task raman-kekule_smiles
 
+# 用两个GPU训练
+torchrun \
+--nproc_per_node=2 \
+main.py \
+-train \
+--ddp \
+--launch matching \
+--model vib2mol \
+--ds mols \
+--task raman-kekule_smiles \
+--batch_size 128 \
+--epoch 10 \
+--use_bf16
 
 # fine-tuning with ddp
 torchrun \
---nproc_per_node=4 \
+--nproc_per_node=2 \
 main.py \
 -train \
 --ddp \
@@ -50,6 +63,8 @@ main.py \
 --ds mols \
 --task ir-raman-kekule_smiles-formula \
 --smiles_augment \
+--batch_size 128 \
+--epoch 10 \
 --base_model_path 'path/to/your/checkpoint'
 ```
 

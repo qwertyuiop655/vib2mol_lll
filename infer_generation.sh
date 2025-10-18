@@ -46,7 +46,9 @@ run_generation_evaluation() {
     local SPECTRAL_TYPE=$2
     local TEST_MODEL_PATH=$3
     local RANK_MODEL_PATH=$4
+    local BF16_FLAG=$5 # New argument for BF16 control
 
+    echo "  -> Running FP_MODE: ${BF16_FLAG:---FP32---}" # Display current FP mode
     echo "Evaluating generation performance for ${DATASET}-${SPECTRAL_TYPE}..."
 
     # Dynamically build the command string
@@ -69,7 +71,14 @@ run_generation_evaluation() {
       full_command+=" ${USE_FORMULA_ENABLED}"
     fi
 
-    eval "${full_command}"
+    # Add BF16 flag if enabled for this run
+    if [ -n "${BF16_FLAG}" ]; then
+        full_command+=" ${BF16_FLAG}"
+    fi    
+
+    # Use 'time' command to measure execution duration
+    echo "  Command: ${full_command}"
+    time eval "${full_command}"
 }
 
 # --- Main Script Execution ---
@@ -80,35 +89,51 @@ echo "---------------------------------------------------------"
 # Each line represents a single test case with its specific parameters
 declare -a configs=(
     # --- QM9s Dataset ---
-    "qm9s ir checkpoints/qm9s/ir-kekule_smiles/vib2mol/2025-07-10-01-45-46b8b6/epoch999.pth checkpoints/qm9s/ir-kekule_smiles/vib2mol/2025-07-08-02-55-db43f7/epoch999.pth"
-    "qm9s ir checkpoints/qm9s/ir-kekule_smiles-formula/vib2mol/2025-07-12-02-02-4afc55/epoch999.pth checkpoints/qm9s/ir-kekule_smiles/vib2mol/2025-07-08-02-55-db43f7/epoch999.pth"
-    "qm9s raman checkpoints/qm9s/raman-kekule_smiles/vib2mol/2025-07-07-07-51-af1552/epoch999.pth checkpoints/qm9s/raman-kekule_smiles/vib2mol/2025-07-06-12-15-bbe117/epoch999.pth"
-    "qm9s raman checkpoints/qm9s/raman-kekule_smiles-formula/vib2mol/2025-07-12-02-01-7839c0/epoch999.pth checkpoints/qm9s/raman-kekule_smiles/vib2mol/2025-07-06-12-15-bbe117/epoch999.pth"
-    "qm9s raman-ir checkpoints/qm9s/ir-raman-kekule_smiles-formula/vib2mol/2025-07-19-03-47-7c9f30/epoch999.pth checkpoints/qm9s/ir-raman-kekule_smiles/vib2mol/2025-07-11-06-32-9005f4/epoch999.pth"
+    # "qm9s ir checkpoints/qm9s/ir-kekule_smiles/vib2mol/2025-07-10-01-45-46b8b6/epoch999.pth checkpoints/qm9s/ir-kekule_smiles/vib2mol/2025-07-08-02-55-db43f7/epoch999.pth"
+    # "qm9s ir checkpoints/qm9s/ir-kekule_smiles-formula/vib2mol/2025-07-12-02-02-4afc55/epoch999.pth checkpoints/qm9s/ir-kekule_smiles/vib2mol/2025-07-08-02-55-db43f7/epoch999.pth"
+    # "qm9s raman checkpoints/qm9s/raman-kekule_smiles/vib2mol/2025-07-07-07-51-af1552/epoch999.pth checkpoints/qm9s/raman-kekule_smiles/vib2mol/2025-07-06-12-15-bbe117/epoch999.pth"
+    # "qm9s raman checkpoints/qm9s/raman-kekule_smiles-formula/vib2mol/2025-07-12-02-01-7839c0/epoch999.pth checkpoints/qm9s/raman-kekule_smiles/vib2mol/2025-07-06-12-15-bbe117/epoch999.pth"
+    # "qm9s raman-ir checkpoints/qm9s/ir-raman-kekule_smiles-formula/vib2mol/2025-07-19-03-47-7c9f30/epoch999.pth checkpoints/qm9s/ir-raman-kekule_smiles/vib2mol/2025-07-11-06-32-9005f4/epoch999.pth"
 
     # --- VB-mols Dataset ---
-    "mols ir checkpoints/mols/ir-kekule_smiles/vib2mol/2025-07-10-07-42-dde12a/epoch999.pth checkpoints/mols/ir-kekule_smiles/vib2mol/2025-07-08-02-55-6ac6f2/epoch999.pth"
-    "mols ir checkpoints/mols/ir-kekule_smiles-formula/vib2mol/2025-07-14-07-06-e44b51/epoch999.pth checkpoints/mols/ir-kekule_smiles/vib2mol/2025-07-08-02-55-6ac6f2/epoch999.pth"
+    # "mols ir checkpoints/mols/ir-kekule_smiles/vib2mol/2025-07-10-07-42-dde12a/epoch999.pth checkpoints/mols/ir-kekule_smiles/vib2mol/2025-07-08-02-55-6ac6f2/epoch999.pth"
+    # "mols ir checkpoints/mols/ir-kekule_smiles-formula/vib2mol/2025-07-14-07-06-e44b51/epoch999.pth checkpoints/mols/ir-kekule_smiles/vib2mol/2025-07-08-02-55-6ac6f2/epoch999.pth"
     "mols raman checkpoints/mols/raman-kekule_smiles/vib2mol/2025-07-10-07-46-68d484/epoch999.pth checkpoints/mols/raman-kekule_smiles/vib2mol/2025-07-08-02-56-69bd7e/epoch999.pth"
-    "mols raman checkpoints/mols/raman-kekule_smiles-formula/vib2mol/2025-07-14-07-06-8a587e/epoch999.pth checkpoints/mols/raman-kekule_smiles/vib2mol/2025-07-08-02-56-69bd7e/epoch999.pth"
-    "mols ir-raman checkpoints/mols/ir-raman-kekule_smiles-formula/vib2mol/2025-07-14-07-07-e1c1f4/epoch999.pth checkpoints/mols/ir-raman-kekule_smiles/vib2mol/2025-07-12-01-38-833d2d/epoch999.pth"
+    # "mols raman checkpoints/mols/raman-kekule_smiles-formula/vib2mol/2025-07-14-07-06-8a587e/epoch999.pth checkpoints/mols/raman-kekule_smiles/vib2mol/2025-07-08-02-56-69bd7e/epoch999.pth"
+    # "mols ir-raman checkpoints/mols/ir-raman-kekule_smiles-formula/vib2mol/2025-07-14-07-07-e1c1f4/epoch999.pth checkpoints/mols/ir-raman-kekule_smiles/vib2mol/2025-07-12-01-38-833d2d/epoch999.pth"
 )
 
 # Initialize counter for the tests
 counter=1
 total_tests=${#configs[@]}
+total_tests=$((total_base_tests * 2)) # Each config runs twice (FP32 and BF16)
 
 # Iterate through the configurations and run the evaluation function
 for config in "${configs[@]}"; do
-    echo ""
-    echo "--- Running Test #$counter of $total_tests ---"
+    # echo ""
+    # echo "--- Running Test #$counter of $total_tests ---"
+    # read -r DATASET SPECTRAL_TYPE TEST_MODEL_PATH RANK_MODEL_PATH <<< "${config}"
+    
+    # run_generation_evaluation "${DATASET}" "${SPECTRAL_TYPE}" "${TEST_MODEL_PATH}" "${RANK_MODEL_PATH}"
+    
+    # echo "${DATASET}-${SPECTRAL_TYPE} evaluation completed."
+    # echo "---------------------------------------------------------"
+
+    # ((counter++))
     read -r DATASET SPECTRAL_TYPE TEST_MODEL_PATH RANK_MODEL_PATH <<< "${config}"
     
-    run_generation_evaluation "${DATASET}" "${SPECTRAL_TYPE}" "${TEST_MODEL_PATH}" "${RANK_MODEL_PATH}"
-    
-    echo "${DATASET}-${SPECTRAL_TYPE} evaluation completed."
+    echo ""
+    echo "--- Running Test #$counter of $total_tests: ${DATASET}-${SPECTRAL_TYPE} (FP32) ---"
+    run_generation_evaluation "${DATASET}" "${SPECTRAL_TYPE}" "${TEST_MODEL_PATH}" "${RANK_MODEL_PATH}" "" # Run without BF16 flag
+    echo "${DATASET}-${SPECTRAL_TYPE} FP32 evaluation completed."
     echo "---------------------------------------------------------"
+    ((counter++))
 
+    echo ""
+    echo "--- Running Test #$counter of $total_tests: ${DATASET}-${SPECTRAL_TYPE} (BF16) ---"
+    run_generation_evaluation "${DATASET}" "${SPECTRAL_TYPE}" "${TEST_MODEL_PATH}" "${RANK_MODEL_PATH}" "--use_bf16" # Run with BF16 flag
+    echo "${DATASET}-${SPECTRAL_TYPE} BF16 evaluation completed."
+    echo "---------------------------------------------------------"
     ((counter++))
 done
 

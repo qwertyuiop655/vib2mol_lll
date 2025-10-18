@@ -12,6 +12,8 @@ import numpy as np
 from sklearn import metrics
 import torch
 
+from torch.cuda.amp import autocast, GradScaler
+
 
 def seed_everything(seed):
     random.seed(seed)
@@ -117,7 +119,7 @@ class EarlyStop:
 class BaseEngine:
     def __init__(self, train_loader=None, eval_loader=None, test_loader=None,
                  optimizer=None, scheduler=None,
-                 model=None, device='cpu', device_rank=0, ddp=False, **kwargs):
+                 model=None, device='cpu', device_rank=0, ddp=False, use_bf16=False, **kwargs):
 
         self.train_loader = train_loader
         self.eval_loader = eval_loader
@@ -130,6 +132,22 @@ class BaseEngine:
         self.device = device
         self.device_rank = device_rank
         self.ddp = ddp
+        # print(f"use_ddp={self.ddp}")
+        # 获取配置中的 use_bf16
+        self.use_bf16 = use_bf16
+        # self.use_bf16 = self.config.get('use_bf16', False)
+        print(f"[INFO] 初始化混合精度配置,use_bf16={self.use_bf16}")
+        # 确定 autocast 使用的数据类型
+        if self.use_bf16 and torch.cuda.is_bf16_supported():
+            self.autocast_dtype = torch.bfloat16
+            print(f"=============[Rank {self.device_rank}] Using BF16 mixed precision")
+        else:
+            self.autocast_dtype = None
+            if self.use_bf16:
+                print(f"===========[Rank {self.device_rank}] BF16 not supported on this device, using FP32")
+
+        # GradScaler only for FP16, not needed for BF16
+        self.scaler = None if self.use_bf16 else GradScaler()
 
     def _put_on_device(self, data):
         if type(data) == dict:
@@ -157,10 +175,26 @@ class BaseEngine:
             data = batch['data']
             data = self._put_on_device(data)
             
-            output = self.model(data)          
-            loss = output['loss']
-            loss.backward()
-            self.optimizer.step()
+            # ======== 混合精度前向传播 ========
+            # output = self.model(data)          
+            # loss = output['loss']
+            if self.autocast_dtype is not None:
+                with autocast(dtype=self.autocast_dtype):
+                    output = self.model(data)
+                    loss = output['loss']
+            else:
+                output = self.model(data)
+                loss = output['loss']
+            # ======== 反向传播（带 scaler 控制） ========
+            # loss.backward()
+            # self.optimizer.step()
+            if self.scaler is not None:
+                self.scaler.scale(loss).backward()
+                self.scaler.step(self.optimizer)
+                self.scaler.update()
+            else:
+                loss.backward()
+                self.optimizer.step()
 
             train_losses.update(loss.item(), batch['batch_size'])
             if self.device_rank == 0:

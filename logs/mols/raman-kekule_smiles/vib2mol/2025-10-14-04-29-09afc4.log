@@ -1,0 +1,22 @@
+INFO:{'model': 'vib2mol', 'launch': 'matching', 'ds': 'mols', 'task': 'raman-kekule_smiles', 'train': True, 'debug': 1, 'device': 'cpu', 'seed': 624, 'ddp': True, 'batch_size': '128', 'epoch': '10', 'mask_prob': 0.45}
+INFO:{'epoch': 10, 'patience': 1000, 'lr': '1e-4', 'lr_sched': 'cosine', 'min_lr': '1e-6', 'warmup_lr': '1e-6', 'warmup_epochs': 0, 'batch_size': 128}
+INFO:Epoch   0, train loss:5.512972
+INFO:Epoch   0, eval loss:4.795466, smiles_to_spectrum_recall:0.000000, spectrum_to_smiles_recall:0.000053, valid acc:0.666667
+INFO:Epoch   1, train loss:5.489068
+INFO:Epoch   1, eval loss:4.789850, smiles_to_spectrum_recall:0.000000, spectrum_to_smiles_recall:0.000106, valid acc:0.666667
+INFO:Epoch   2, train loss:4.839243
+INFO:Epoch   2, eval loss:3.716644, smiles_to_spectrum_recall:0.000266, spectrum_to_smiles_recall:0.000319, valid acc:0.668867
+INFO:Epoch   3, train loss:4.041554
+INFO:Epoch   3, eval loss:3.139057, smiles_to_spectrum_recall:0.000692, spectrum_to_smiles_recall:0.000852, valid acc:0.704266
+INFO:Epoch   4, train loss:3.656215
+INFO:Epoch   4, eval loss:2.895884, smiles_to_spectrum_recall:0.001810, spectrum_to_smiles_recall:0.001810, valid acc:0.726871
+INFO:Epoch   5, train loss:3.380370
+INFO:Epoch   5, eval loss:2.637318, smiles_to_spectrum_recall:0.002768, spectrum_to_smiles_recall:0.003354, valid acc:0.787714
+INFO:Epoch   6, train loss:3.186087
+INFO:Epoch   6, eval loss:2.526224, smiles_to_spectrum_recall:0.004631, spectrum_to_smiles_recall:0.003620, valid acc:0.802087
+INFO:Epoch   7, train loss:3.058935
+INFO:Epoch   7, eval loss:2.449274, smiles_to_spectrum_recall:0.004791, spectrum_to_smiles_recall:0.003620, valid acc:0.824444
+INFO:Epoch   8, train loss:2.979250
+INFO:Epoch   8, eval loss:2.392294, smiles_to_spectrum_recall:0.004471, spectrum_to_smiles_recall:0.005270, valid acc:0.840981
+INFO:Epoch   9, train loss:2.942163
+INFO:Epoch   9, eval loss:2.393754, smiles_to_spectrum_recall:0.005536, spectrum_to_smiles_recall:0.005909, valid acc:0.837769

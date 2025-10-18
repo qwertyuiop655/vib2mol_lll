@@ -6,11 +6,32 @@ from trainers import register_function
 from trainers.base import BaseTrainer, train_model
 from utils.base import BaseEngine, AverageMeter, compute_recall
 
+from torch.cuda.amp import autocast, GradScaler  # 新增：AMP 支持
 
 class Engine(BaseEngine):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        
+        # self.use_bf16 = self.config.get('use_bf16', False)
+        # print(f"[INFO111] 初始化混合精度配置，use_bf16={self.use_bf16}")
+        # 判断是否可用 BF16
+        if self.use_bf16:
+            if torch.cuda.is_bf16_supported():
+                self.autocast_dtype = torch.bfloat16
+                logging.info("Using BF16 mixed precision training.")
+            else:
+                self.use_bf16 = False
+                logging.warning("BF16 is not supported on this device. Falling back to FP32.")
+                self.autocast_dtype = None
+        else:
+            # 可以选择是否启用 FP16
+            # 这里我们默认不启用，除非显式设置 use_fp16
+            self.autocast_dtype = None
 
+        # 初始化 GradScaler
+        # 注意：BF16 不一定需要 scaler，但使用它更安全（尤其在梯度爆炸时）
+        self.scaler = GradScaler() if self.autocast_dtype == torch.float16 else None
+        
     @torch.no_grad()
     def eval_epoch(self, epoch):
 
@@ -30,7 +51,15 @@ class Engine(BaseEngine):
             data = batch['data']
             data = self._put_on_device(data)
 
-            output = self.model(data, return_proj_output=True)
+            # output = self.model(data, return_proj_output=True)
+            # eval_losses.update(output['loss'].item(), batch['batch_size'])
+            # eval_losses_cl.update(output['cl_loss'].item(), batch['batch_size'])
+            # eval_losses_match.update(output['matching_loss'].item(), batch['batch_size'])
+            # 验证阶段也可以使用 autocast，节省显存
+            with autocast():
+                output = self.model(data, return_proj_output=True)
+                
+            # 由于输出的 loss/embeddings 可能是 bf16，需要转换为 float32 进行记录和后续计算
             eval_losses.update(output['loss'].item(), batch['batch_size'])
             eval_losses_cl.update(output['cl_loss'].item(), batch['batch_size'])
             eval_losses_match.update(output['matching_loss'].item(), batch['batch_size'])

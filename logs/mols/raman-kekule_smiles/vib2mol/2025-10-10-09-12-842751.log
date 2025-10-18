@@ -1,0 +1,22 @@
+INFO:{'model': 'vib2mol', 'launch': 'spt', 'ds': 'mols', 'task': 'raman-kekule_smiles', 'train': True, 'debug': 1, 'device': 'cuda:0', 'base_model_path': '/inspire/hdd/global_user/luxinyu-240207020178/vib2mol_lll/checkpoints/mols/raman-kekule_smiles/vib2mol/2025-10-10-07-04-7e76be/epoch9.pth', 'seed': 624, 'ddp': True, 'batch_size': '128', 'epoch': '10', 'mask_prob': 0.45, 'smiles_augment': True}
+INFO:{'epoch': 10, 'patience': 1000, 'lr': '1e-4', 'lr_sched': 'cosine', 'min_lr': '1e-6', 'warmup_lr': '1e-6', 'warmup_epochs': 0, 'batch_size': 128}
+INFO:Epoch   0, train loss:3.345544
+INFO:Epoch   0, valid loss:2.216017, valid acc:0.354468
+INFO:Epoch   1, train loss:2.218669
+INFO:Epoch   1, valid loss:1.692501, valid acc:   nan
+INFO:Epoch   2, train loss:1.865795
+INFO:Epoch   2, valid loss:1.455856, valid acc:   nan
+INFO:Epoch   3, train loss:1.677261
+INFO:Epoch   3, valid loss:1.288485, valid acc:   nan
+INFO:Epoch   4, train loss:1.551220
+INFO:Epoch   4, valid loss:1.204984, valid acc:   nan
+INFO:Epoch   5, train loss:1.460842
+INFO:Epoch   5, valid loss:1.147130, valid acc:0.413815
+INFO:Epoch   6, train loss:1.389347
+INFO:Epoch   6, valid loss:1.048118, valid acc:   nan
+INFO:Epoch   7, train loss:1.338245
+INFO:Epoch   7, valid loss:1.040923, valid acc:   nan
+INFO:Epoch   8, train loss:1.308728
+INFO:Epoch   8, valid loss:1.000914, valid acc:   nan
+INFO:Epoch   9, train loss:1.283484
+INFO:Epoch   9, valid loss:0.983370, valid acc:   nan
